@@ -1,10 +1,12 @@
 <?php
 
+use App\Jobs\QueryPendingMpesaPaymentsJob;
 use App\Models\Event;
 use App\Services\EventReminderService;
 use App\Services\TutoringExpiryService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -12,14 +14,14 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Artisan::command('mail:test {email}', function (string $email) {
-    $this->info("Sending test email to {$email} using " . config('mail.mailers.smtp.host') . ":" . config('mail.mailers.smtp.port') . "...");
+    $this->info("Sending test email to {$email} using ".config('mail.mailers.smtp.host').':'.config('mail.mailers.smtp.port').'...');
     try {
-        Illuminate\Support\Facades\Mail::raw('This is a test email from Bariton Music Academy (cPanel SMTP).', function ($msg) use ($email) {
+        Mail::raw('This is a test email from Bariton Music Academy (cPanel SMTP).', function ($msg) use ($email) {
             $msg->to($email)->subject('SMTP Mail Test - Bariton Music Academy');
         });
         $this->info("Test email successfully sent to {$email}!");
-    } catch (\Throwable $e) {
-        $this->error("Failed to send email: " . $e->getMessage());
+    } catch (Throwable $e) {
+        $this->error('Failed to send email: '.$e->getMessage());
     }
 })->purpose('Send a test email via SMTP to verify configuration');
 
@@ -46,6 +48,12 @@ Schedule::call(function () {
             $service->sendRemindersForEvent($event);
         });
 })->dailyAt('08:00')->name('events:send-reminders');
+
+// Reconcile pending M-Pesa STK pushes whose callbacks were missed
+Schedule::job(QueryPendingMpesaPaymentsJob::class)
+    ->everyFiveMinutes()
+    ->name('payments:query-pending-mpesa')
+    ->withoutOverlapping();
 
 // Nightly database and storage backup
 Schedule::command('app:backup')->dailyAt('02:00')->name('app:nightly-backup');
