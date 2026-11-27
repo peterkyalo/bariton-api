@@ -74,15 +74,7 @@ class InstructorExamGradingController extends Controller
 
             $streamUrl = null;
             if ($answer && $answer->media_path) {
-                // Generate signed stream URL for video or audio performance
-                $streamUrl = $this->mediaStreamService->generateSignedLessonStreamUrl(
-                    new class($answer->media_path)
-                    {
-                        public function __construct(public string $media_path) {}
-
-                        public string $uuid = 'sub';
-                    }
-                );
+                $streamUrl = $this->mediaStreamService->generateSignedExamAnswerStreamUrl($answer->uuid, 120);
             }
 
             return [
