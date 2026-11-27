@@ -9,9 +9,13 @@ use App\Services\MediaStreamService;
 use App\Services\Payments\PayPalPaymentGateway;
 use App\Services\TutoringExpiryService;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use PragmaRX\Google2FA\Google2FA;
 
 beforeEach(function () {
@@ -38,9 +42,14 @@ test('session login still requires a code for confirmed two-factor users', funct
     ])->assertOk()->assertJsonPath('message', 'Two-factor authentication successful.');
 });
 
-test('the health endpoint stays reachable when the session store is broken', function () {
-    config()->set('session.driver', 'database');
-    config()->set('session.connection', 'missing-session-connection');
+test('the health endpoint skips stateful session middleware', function () {
+    $request = Request::create('/api/v1/health', 'GET');
+    $route = Route::getRoutes()->match($request);
+    $middleware = app('router')->gatherRouteMiddleware($route);
+
+    expect($middleware)
+        ->not->toContain(StartSession::class)
+        ->and($middleware)->not->toContain(EnsureFrontendRequestsAreStateful::class);
 
     $this->getJson('/api/v1/health')
         ->assertOk()
