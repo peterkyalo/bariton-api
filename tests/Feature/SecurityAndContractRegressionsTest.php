@@ -38,6 +38,15 @@ test('session login still requires a code for confirmed two-factor users', funct
     ])->assertOk()->assertJsonPath('message', 'Two-factor authentication successful.');
 });
 
+test('the health endpoint stays reachable when the session store is broken', function () {
+    config()->set('session.driver', 'database');
+    config()->set('session.connection', 'missing-session-connection');
+
+    $this->getJson('/api/v1/health')
+        ->assertOk()
+        ->assertJsonPath('status', 'healthy');
+});
+
 test('media responses never reflect an untrusted origin with credentials', function () {
     $response = $this->withHeaders(['Origin' => 'https://evil.example'])
         ->getJson('/api/v1/media/lessons/not-a-real-uuid');

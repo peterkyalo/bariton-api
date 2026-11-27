@@ -42,7 +42,11 @@ use App\Http\Controllers\Api\v1\StudentTutoringController;
 use App\Http\Controllers\Api\v1\TutoringPackageController;
 use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 /*
 |--------------------------------------------------------------------------
@@ -66,7 +70,15 @@ Route::prefix('auth')->group(function () {
 
 Route::post('guardian/confirm', [AuthController::class, 'confirmGuardian'])->middleware('throttle:10,1');
 Route::get('settings/public', [PublicSettingController::class, 'index'])->middleware('throttle:60,1');
-Route::get('health', [HealthCheckController::class, 'check']);
+// The health probe must stay available even when the database-backed session
+// store is down, otherwise it returns a generic 500 before it can report the
+// actual failing dependency.
+Route::get('health', [HealthCheckController::class, 'check'])->withoutMiddleware([
+    EnsureFrontendRequestsAreStateful::class,
+    EncryptCookies::class,
+    AddQueuedCookiesToResponse::class,
+    StartSession::class,
+]);
 
 // Public Course Catalog & Preview
 Route::get('courses', [CourseCatalogController::class, 'index']);
