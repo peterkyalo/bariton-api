@@ -123,6 +123,7 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, EnsureTwoFactorEna
     Route::get('me/two-factor-secret-key', [ProfileController::class, 'twoFactorSecret']);
     Route::post('me/confirmed-two-factor-authentication', [ProfileController::class, 'confirmTwoFactor']);
     Route::get('me/two-factor-recovery-codes', [ProfileController::class, 'recoveryCodes']);
+    Route::post('me/two-factor-recovery-codes', [ProfileController::class, 'regenerateRecoveryCodes']);
     Route::delete('me/two-factor-authentication', [ProfileController::class, 'disableTwoFactor']);
 
     Route::prefix('auth/user')->group(function () {
@@ -131,6 +132,7 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, EnsureTwoFactorEna
         Route::get('two-factor-secret-key', [ProfileController::class, 'twoFactorSecret']);
         Route::post('confirmed-two-factor-authentication', [ProfileController::class, 'confirmTwoFactor']);
         Route::get('two-factor-recovery-codes', [ProfileController::class, 'recoveryCodes']);
+        Route::post('two-factor-recovery-codes', [ProfileController::class, 'regenerateRecoveryCodes']);
         Route::delete('two-factor-authentication', [ProfileController::class, 'disableTwoFactor']);
     });
 

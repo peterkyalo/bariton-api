@@ -168,6 +168,28 @@ class ProfileController extends Controller
     }
 
     /**
+     * Replace two-factor recovery codes after they have been viewed or consumed.
+     */
+    public function regenerateRecoveryCodes(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user->hasConfirmedTwoFactor()) {
+            return response()->json(['message' => 'Two-factor authentication is not enabled.'], Response::HTTP_CONFLICT);
+        }
+
+        $codes = Collection::times(8, function () {
+            return Str::random(10).'-'.Str::random(10);
+        })->all();
+
+        $user->forceFill([
+            'two_factor_recovery_codes' => encrypt(json_encode($codes)),
+        ])->save();
+
+        return response()->json(['recovery_codes' => $codes]);
+    }
+
+    /**
      * Disable two-factor authentication.
      */
     public function disableTwoFactor(Request $request): JsonResponse
