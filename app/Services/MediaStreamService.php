@@ -50,6 +50,18 @@ class MediaStreamService
     }
 
     /**
+     * Generate a temporary signed route URL to stream exam performance recordings.
+     */
+    public function generateSignedExamAnswerStreamUrl(string $answerUuid, int $expiresMinutes = 120): string
+    {
+        return URL::temporarySignedRoute(
+            'media.exam-answers.stream',
+            now()->addMinutes($expiresMinutes),
+            ['uuid' => $answerUuid]
+        );
+    }
+
+    /**
      * Stream any stored file with HTTP Range support.
      */
     public function streamPath(string $filePath, ?string $filename, Request $request, string $disk = 'local'): StreamedResponse|BinaryFileResponse

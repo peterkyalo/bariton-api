@@ -243,7 +243,7 @@ class PaymentController extends Controller
         }
 
         $payload = $request->all();
-        $confirmResult = $this->paypalGateway->confirm($payment, $payload);
+        $confirmResult = $this->paypalGateway->verifyCapturedPayment($payment, $payload);
 
         if ($confirmResult->success) {
             $payment->update([
@@ -270,11 +270,17 @@ class PaymentController extends Controller
         $payload = $request->getContent();
         $sigHeader = $request->header('Stripe-Signature');
         $webhookSecret = config('services.stripe.webhook_secret');
+        $isMockSecret = empty($webhookSecret) || $webhookSecret === 'whsec_mock';
 
-        // Verify webhook signature if configured and signature header present
-        if (! empty($webhookSecret) && $webhookSecret !== 'whsec_mock' && $sigHeader) {
-            $valid = $this->verifyStripeSignature($payload, $sigHeader, $webhookSecret);
-            if (! $valid) {
+        if (app()->environment('production') && $isMockSecret) {
+            Log::error('Stripe webhook secret is not configured in production.');
+
+            return response()->json(['error' => 'Webhook verification is not configured.'], 500);
+        }
+
+        // A configured secret must always be paired with a valid signature header.
+        if (! $isMockSecret) {
+            if (! $sigHeader || ! $this->verifyStripeSignature($payload, $sigHeader, $webhookSecret)) {
                 Log::warning('Stripe webhook signature verification failed.');
 
                 return response()->json(['error' => 'Invalid webhook signature.'], 400);
@@ -364,14 +370,17 @@ class PaymentController extends Controller
      */
     public function mpesaCallback(Request $request, string $token): JsonResponse
     {
-        $expectedToken = config('services.mpesa.callback_token', 'bmas-mpesa-secret-callback-token');
-        if ($token !== $expectedToken) {
+        $expectedToken = (string) config('services.mpesa.callback_token', 'bmas-mpesa-secret-callback-token');
+        if (! hash_equals($expectedToken, $token)) {
             Log::warning('Unauthorized M-Pesa callback attempted with invalid token.');
             abort(401, 'Unauthorized callback token.');
         }
 
         $payload = $request->all();
-        Log::info('M-Pesa STK Callback received', ['payload' => $payload]);
+        Log::info('M-Pesa STK Callback received', [
+            'checkout_request_id' => $payload['Body']['stkCallback']['CheckoutRequestID'] ?? null,
+            'result_code' => $payload['Body']['stkCallback']['ResultCode'] ?? null,
+        ]);
 
         $stkCallback = $payload['Body']['stkCallback'] ?? $payload;
         $checkoutRequestId = $stkCallback['CheckoutRequestID'] ?? null;

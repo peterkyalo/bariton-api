@@ -7,6 +7,7 @@ use App\Models\Attachment;
 use App\Models\AssignmentSubmission;
 use App\Models\Lesson;
 use App\Services\MediaStreamService;
+use App\Models\ExamAttemptAnswer;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -62,5 +63,24 @@ class MediaStreamController extends Controller
         $submission = AssignmentSubmission::where('uuid', $uuid)->firstOrFail();
 
         return $this->mediaStreamService->streamPath($submission->file_path, $submission->original_filename, $request);
+    }
+
+    /**
+     * Secure media streaming endpoint for exam performance recordings.
+     */
+    public function streamExamAnswer(Request $request, string $uuid): Response
+    {
+        if (! $request->hasValidSignature()) {
+            abort(401, 'Invalid or expired media signature.');
+        }
+
+        $answer = ExamAttemptAnswer::where('uuid', $uuid)->firstOrFail();
+
+        return $this->mediaStreamService->streamPath(
+            (string) $answer->media_path,
+            null,
+            $request,
+            $answer->media_disk ?: config('filesystems.private_disk', 'local')
+        );
     }
 }

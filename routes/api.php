@@ -87,6 +87,7 @@ Route::get('tutoring/instructors/{instructorId}/slots', [StudentTutoringControll
 Route::get('media/lessons/{uuid}', [MediaStreamController::class, 'stream'])->name('media.lessons.stream');
 Route::get('media/attachments/{uuid}', [MediaStreamController::class, 'streamAttachment'])->name('media.attachments.stream');
 Route::get('media/submissions/{uuid}', [MediaStreamController::class, 'streamSubmission'])->name('media.submissions.stream');
+Route::get('media/exam-answers/{uuid}', [MediaStreamController::class, 'streamExamAnswer'])->name('media.exam-answers.stream');
 
 // Payment Webhooks
 Route::post('payments/mpesa/callback/{token}', [PaymentController::class, 'mpesaCallback']);

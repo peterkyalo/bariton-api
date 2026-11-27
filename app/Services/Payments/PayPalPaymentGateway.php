@@ -148,6 +148,61 @@ class PayPalPaymentGateway implements PaymentGatewayInterface
     }
 
     /**
+     * Verify a capture before granting access.
+     *
+     * Test mode keeps the simulated confirmation flow. Live mode queries PayPal
+     * directly so a client-supplied "COMPLETED" payload cannot self-confirm payment.
+     */
+    public function verifyCapturedPayment(Payment $payment, array $payload = []): PaymentResult
+    {
+        if ($this->isTestMode()) {
+            return $this->confirm($payment, $payload);
+        }
+
+        $orderId = $payment->paypal_order_id ?: ($payload['paypal_order_id'] ?? null);
+        if (empty($orderId)) {
+            return PaymentResult::failed('Payment does not have a PayPal Order ID.');
+        }
+
+        $token = $this->getAccessToken();
+        if (! $token) {
+            return PaymentResult::failed('Could not authenticate with PayPal.');
+        }
+
+        try {
+            $response = Http::withToken($token)
+                ->timeout(15)
+                ->get($this->getBaseUrl()."/v2/checkout/orders/{$orderId}");
+
+            $json = $response->json() ?: [];
+        } catch (\Throwable $e) {
+            Log::error('PayPal capture verification exception: '.$e->getMessage());
+
+            return PaymentResult::failed('Could not verify PayPal payment with PayPal.');
+        }
+
+        if (! $response->successful() || ($json['status'] ?? null) !== 'COMPLETED') {
+            return PaymentResult::failed('PayPal has not confirmed this payment.', ['paypal_response' => $json]);
+        }
+
+        $captureId = $json['purchase_units'][0]['payments']['captures'][0]['id']
+            ?? ($payload['id'] ?? null)
+            ?? 'PAYPAL-CAP-'.strtoupper(Str::random(10));
+
+        return PaymentResult::successful($captureId, 'Payment verified directly with PayPal.', [
+            'paypal_order_id' => $orderId,
+            'capture_id' => $captureId,
+        ]);
+    }
+
+    public function isTestMode(): bool
+    {
+        return empty($this->clientId)
+            || empty($this->clientSecret)
+            || $this->clientId === 'mock_paypal_client_id';
+    }
+
+    /**
      * Query PayPal order status.
      */
     public function status(Payment $payment): PaymentResult

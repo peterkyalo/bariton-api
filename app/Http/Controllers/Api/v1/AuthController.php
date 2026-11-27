@@ -119,8 +119,8 @@ class AuthController extends Controller
 
         $user->resetLoginAttempts();
 
-        // Check if user has two-factor authentication enabled (bypassed for testing)
-        if (false && $user->hasConfirmedTwoFactor()) {
+        // Session logins for confirmed 2FA users must complete the challenge too.
+        if ($user->hasConfirmedTwoFactor()) {
             $request->session()->put('login.id', $user->id);
             $request->session()->put('login.remember', $request->boolean('remember'));
 

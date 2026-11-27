@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Event;
 use App\Services\EventReminderService;
 use App\Services\TutoringExpiryService;
 use Illuminate\Foundation\Inspiring;
@@ -31,12 +32,19 @@ Artisan::command('mail:test {email}', function (string $email) {
 
 // Daily tutoring packages expiry sweep
 Schedule::call(function () {
-    app(TutoringExpiryService::class)->expirePackages();
+    app(TutoringExpiryService::class)->expireUnusedPackages();
 })->dailyAt('00:01')->name('tutoring:expire-packages');
 
 // Daily physical event reminders (24h in advance)
 Schedule::call(function () {
-    app(EventReminderService::class)->sendUpcomingEventReminders();
+    $service = app(EventReminderService::class);
+
+    Event::where('start_date', '>=', now())
+        ->where('start_date', '<=', now()->addDay())
+        ->where('status', 'published')
+        ->each(function (Event $event) use ($service) {
+            $service->sendRemindersForEvent($event);
+        });
 })->dailyAt('08:00')->name('events:send-reminders');
 
 // Nightly database and storage backup

@@ -13,27 +13,20 @@ class SecurityHeadersMiddleware
         $response = $next($request);
 
         if ($request->is('api/v1/media/*')) {
-            $allowedAncestors = implode(' ', array_unique(array_filter([
-                "'self'",
-                env('FRONTEND_URL', 'http://localhost:5173'),
-                'http://localhost:5173',
-                'http://127.0.0.1:5173',
-                'https://app.bmas.co.ke',
-                'https://bmas.co.ke',
-                'https://www.bmas.co.ke',
-                'https://app.bmas.com',
-            ])));
+            /** @var array<int, string> $allowedOrigins */
+            $allowedOrigins = array_values(array_unique(array_filter(config('cors.allowed_origins', []))));
+            $allowedAncestors = implode(' ', array_merge(["'self'"], $allowedOrigins));
+
             $response->headers->set('Content-Security-Policy', "frame-ancestors {$allowedAncestors}");
             $response->headers->set('Cross-Origin-Resource-Policy', 'cross-origin');
             $response->headers->remove('X-Frame-Options');
 
+            // Never reflect an untrusted Origin alongside allow-credentials.
             $origin = $request->headers->get('Origin');
-            if ($origin) {
+            if ($origin && in_array($origin, $allowedOrigins, true)) {
                 $response->headers->set('Access-Control-Allow-Origin', $origin);
                 $response->headers->set('Access-Control-Allow-Credentials', 'true');
                 $response->headers->set('Vary', 'Origin');
-            } else {
-                $response->headers->set('Access-Control-Allow-Origin', '*');
             }
         } else {
             $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
