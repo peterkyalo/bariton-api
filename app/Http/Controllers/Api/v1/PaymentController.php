@@ -329,6 +329,20 @@ class PaymentController extends Controller
      */
     public function paypalWebhook(Request $request): JsonResponse
     {
+        $headers = [
+            'PAYPAL-TRANSMISSION-ID' => $request->header('PAYPAL-TRANSMISSION-ID'),
+            'PAYPAL-TRANSMISSION-TIME' => $request->header('PAYPAL-TRANSMISSION-TIME'),
+            'PAYPAL-CERT-URL' => $request->header('PAYPAL-CERT-URL'),
+            'PAYPAL-AUTH-ALGO' => $request->header('PAYPAL-AUTH-ALGO'),
+            'PAYPAL-TRANSMISSION-SIG' => $request->header('PAYPAL-TRANSMISSION-SIG'),
+        ];
+
+        if (! $this->paypalGateway->verifyWebhookSignature($headers, $request->getContent())) {
+            Log::warning('PayPal webhook signature verification failed.');
+
+            return response()->json(['error' => 'Invalid webhook signature.'], 400);
+        }
+
         $data = $request->all();
         $eventType = $data['event_type'] ?? '';
 

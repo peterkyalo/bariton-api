@@ -203,6 +203,50 @@ class PayPalPaymentGateway implements PaymentGatewayInterface
     }
 
     /**
+     * Ask PayPal to verify an incoming webhook signature before it is trusted.
+     *
+     * @param  array<string, string|null>  $headers
+     */
+    public function verifyWebhookSignature(array $headers, string $payload): bool
+    {
+        if ($this->isTestMode()) {
+            return true;
+        }
+
+        $token = $this->getAccessToken();
+        if (! $token || empty($this->webhookId)) {
+            return false;
+        }
+
+        $required = ['PAYPAL-TRANSMISSION-ID', 'PAYPAL-TRANSMISSION-TIME', 'PAYPAL-CERT-URL', 'PAYPAL-AUTH-ALGO', 'PAYPAL-TRANSMISSION-SIG'];
+        foreach ($required as $header) {
+            if (empty($headers[$header])) {
+                return false;
+            }
+        }
+
+        try {
+            $response = Http::withToken($token)
+                ->timeout(15)
+                ->post($this->getBaseUrl().'/v1/notifications/verify-webhook-signature', [
+                    'transmission_id' => $headers['PAYPAL-TRANSMISSION-ID'],
+                    'transmission_time' => $headers['PAYPAL-TRANSMISSION-TIME'],
+                    'cert_url' => $headers['PAYPAL-CERT-URL'],
+                    'auth_algo' => $headers['PAYPAL-AUTH-ALGO'],
+                    'transmission_sig' => $headers['PAYPAL-TRANSMISSION-SIG'],
+                    'webhook_id' => $this->webhookId,
+                    'webhook_event' => json_decode($payload, true),
+                ]);
+
+            return $response->successful() && $response->json('verification_status') === 'SUCCESS';
+        } catch (\Throwable $e) {
+            Log::error('PayPal webhook verification exception: '.$e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
      * Query PayPal order status.
      */
     public function status(Payment $payment): PaymentResult
