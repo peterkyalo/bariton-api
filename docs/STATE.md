@@ -1,7 +1,7 @@
 # Bariton API State & Architecture
 
 **Current Phase Completed**: Phase 8 (Notification templates, multi-role dashboards & CSV export, health check, automated backups, security headers, deployment setup, mobile readiness, and OpenAPI specification).  
-**Platform Status**: All 8 Phases Complete (94 Pest tests passing across 785 assertions; Pint clean).
+**Platform Status**: All 8 Phases Complete (97 Pest tests passing across 808 assertions; Pint clean).
 **Last Updated**: November 2026
 
 ---
@@ -98,7 +98,7 @@
 - Production deployment setup:
   - `.env.production.example` for Hostpinnacle cPanel (`app.bmas.com` and `api.bmas.com`).
   - GitHub Actions CI/CD workflow (`.github/workflows/deploy.yml`).
-  - Security headers middleware (`SecurityHeadersMiddleware`) enforcing HSTS, CSP, and X-Frame-Options.
+  - Security headers middleware (`SecurityHeadersMiddleware`) enforcing HSTS, CSP, and X-Frame-Options; signed lesson/attachment media responses use `frame-ancestors *` so the app shell can render PDFs inline.
   - Nightly database and storage backup command (`php artisan app:backup --verify`).
   - Health check monitoring endpoint (`GET /api/v1/health`).
   - OpenAPI 3.1 specification at `docs/openapi.yaml`.

@@ -480,7 +480,14 @@ test('signed media streaming endpoint serves a lesson pdf inline for the reader'
 
     $response->assertOk()
         ->assertHeader('Content-Type', 'application/pdf')
-        ->assertHeader('Content-Disposition', 'inline; filename="test_stream_score.pdf"');
+        ->assertHeader('Content-Disposition', 'inline; filename="test_stream_score.pdf"')
+        ->assertHeader('Content-Security-Policy', 'frame-ancestors *');
 
     expect($response->streamedContent())->toStartWith('%PDF');
+
+    $downloadResponse = $this->get($parsed['path'].'?'.$parsed['query'].'&download=1');
+
+    $downloadResponse->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Content-Disposition', 'attachment; filename="test_stream_score.pdf"');
 });

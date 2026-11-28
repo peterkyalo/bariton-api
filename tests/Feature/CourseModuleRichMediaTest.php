@@ -248,6 +248,6 @@ test('uploaded PDF course materials stream inline with frame-ancestors header fo
     $response->assertOk();
     expect($response->headers->get('Content-Type'))->toContain('application/pdf');
     expect($response->headers->get('Content-Disposition'))->toContain('inline');
-    expect($response->headers->get('Content-Security-Policy'))->toContain('frame-ancestors');
+    expect($response->headers->get('Content-Security-Policy'))->toBe('frame-ancestors *');
     expect($response->headers->has('X-Frame-Options'))->toBeFalse();
 });

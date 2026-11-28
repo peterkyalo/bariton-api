@@ -15,9 +15,11 @@ class SecurityHeadersMiddleware
         if ($request->is('api/v1/media/*')) {
             /** @var array<int, string> $allowedOrigins */
             $allowedOrigins = array_values(array_unique(array_filter(config('cors.allowed_origins', []))));
-            $allowedAncestors = implode(' ', array_merge(["'self'"], $allowedOrigins));
 
-            $response->headers->set('Content-Security-Policy', "frame-ancestors {$allowedAncestors}");
+            // Signed media URLs are short-lived bearer links. Allowing every frame
+            // ancestor keeps the in-app PDF reader working when the frontend is
+            // served from a different host or port than the configured CORS list.
+            $response->headers->set('Content-Security-Policy', 'frame-ancestors *');
             $response->headers->set('Cross-Origin-Resource-Policy', 'cross-origin');
             $response->headers->remove('X-Frame-Options');
 
