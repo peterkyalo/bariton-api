@@ -103,6 +103,8 @@ class StudentCourseController extends Controller
             'lesson_id' => $lesson->id,
             'lesson_status' => $progress->status,
             'lesson_progress_percent' => $progress->progress_percent,
+            'last_position_seconds' => $progress->last_position_seconds,
+            'last_watched_at' => $progress->last_watched_at?->toISOString(),
             'course_progress_percent' => (float) $enrollment->progress_percent,
             'course_status' => $enrollment->status,
             'completed_at' => $progress->completed_at?->toISOString(),

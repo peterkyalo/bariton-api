@@ -12,6 +12,7 @@ use App\Models\LessonProgress;
 use App\Models\Module;
 use App\Models\Rubric;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Storage;
 
@@ -28,12 +29,11 @@ class CoursesSeeder extends Seeder
         $samplePdfPath = 'lessons/piano_clefs_guide.pdf';
         $sampleAudioPath = 'lessons/ear_training_lesson_1.mp3';
 
-        if (! Storage::disk($privateDisk)->exists($samplePdfPath)) {
-            Storage::disk($privateDisk)->put(
-                $samplePdfPath,
-                "%PDF-1.4\n1 0 obj\n<< /Title (Bariton Piano Clefs Guide) >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF"
-            );
-        }
+        $samplePdf = Pdf::loadHTML(
+            '<h1>Bariton Piano Clefs Guide</h1><p>Treble clef: E-G-B-D-F. Bass clef: G-B-D-F-A.</p>'
+        )->setPaper('a4')->output();
+
+        Storage::disk($privateDisk)->put($samplePdfPath, $samplePdf);
 
         if (! Storage::disk($privateDisk)->exists($sampleAudioPath)) {
             // A minimal mock audio payload with ID3 header bytes
@@ -107,7 +107,7 @@ class CoursesSeeder extends Seeder
                 'file_disk' => $privateDisk,
                 'file_name' => 'piano_clefs_guide.pdf',
                 'mime_type' => 'application/pdf',
-                'file_size_bytes' => 1024,
+                'file_size_bytes' => strlen($samplePdf),
                 'duration_seconds' => 600,
                 'is_preview' => false,
             ]

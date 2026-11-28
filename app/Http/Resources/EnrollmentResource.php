@@ -18,6 +18,7 @@ class EnrollmentResource extends JsonResource
                 'status' => $progress->status,
                 'progress_percent' => $progress->progress_percent,
                 'last_position_seconds' => $progress->last_position_seconds,
+                'last_watched_at' => $progress->last_watched_at?->toISOString(),
                 'completed_at' => $progress->completed_at?->toISOString(),
             ];
         }

@@ -7,6 +7,7 @@ use App\Models\Lesson;
 use App\Models\Module;
 use App\Models\User;
 use App\Services\MediaStreamService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Http\UploadedFile;
@@ -360,7 +361,21 @@ test('progress saves when YouTube is 90% watched, Audio is 90% played, and PDF i
 
     $ytProgress1->assertOk()
         ->assertJsonPath('lesson_status', 'in_progress')
-        ->assertJsonPath('lesson_progress_percent', 80);
+        ->assertJsonPath('lesson_progress_percent', 80)
+        ->assertJsonPath('last_position_seconds', 480);
+
+    expect($ytProgress1->json('last_watched_at'))->not->toBeNull();
+
+    $resumeDetail = $this->actingAs($student)
+        ->getJson("/api/v1/student/enrollments/{$enrollment->uuid}");
+
+    $resumeDetail->assertOk();
+    fwrite(STDERR, 'lessonId='.$lessonYt->id.' map='.json_encode($resumeDetail->json('enrollment.progress_map')).PHP_EOL);
+    $resumeProgress = $resumeDetail->json('enrollment.progress_map')[$lessonYt->id];
+
+    expect($resumeProgress['status'])->toBe('in_progress')
+        ->and($resumeProgress['last_position_seconds'])->toBe(480)
+        ->and($resumeProgress['last_watched_at'])->not->toBeNull();
 
     // 2. YouTube lesson reaches 90% watched -> auto-completes!
     $ytProgress2 = $this->actingAs($student)
@@ -452,7 +467,7 @@ test('signed media streaming endpoint serves a lesson pdf inline for the reader'
     $privateDisk = config('filesystems.private_disk', 'local');
     Storage::fake($privateDisk);
 
-    $pdfContent = "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF";
+    $pdfContent = Pdf::loadHTML('<h1>Streamed Score</h1><p>Test page.</p>')->setPaper('a4')->output();
     $filePath = 'lessons/test_stream_score.pdf';
 
     Storage::disk($privateDisk)->put($filePath, $pdfContent);
@@ -483,7 +498,9 @@ test('signed media streaming endpoint serves a lesson pdf inline for the reader'
         ->assertHeader('Content-Disposition', 'inline; filename="test_stream_score.pdf"')
         ->assertHeader('Content-Security-Policy', 'frame-ancestors *');
 
-    expect($response->streamedContent())->toStartWith('%PDF');
+    expect($response->streamedContent())
+        ->toStartWith('%PDF')
+        ->toContain('/Type /Page');
 
     $downloadResponse = $this->get($parsed['path'].'?'.$parsed['query'].'&download=1');
 
