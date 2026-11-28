@@ -58,17 +58,15 @@ class InstructorGradingController extends Controller
     {
         $this->authorizeInstructor();
 
-        $submission = AssignmentSubmission::where('uuid', $submissionUuid)
-            ->with([
-                'assignment.module.course',
-                'assignment.rubric.criteria.levels',
-                'student',
-                'enrollment',
-                'rubricScores.criterion',
-                'rubricScores.level',
-                'grader',
-            ])
-            ->firstOrFail();
+        $submission = $this->findSubmission($request, $submissionUuid, [
+            'assignment.module.course',
+            'assignment.rubric.criteria.levels',
+            'student',
+            'enrollment',
+            'rubricScores.criterion',
+            'rubricScores.level',
+            'grader',
+        ]);
 
         // If newly opened and was in submitted status, transition to grading
         if ($submission->status === 'submitted') {
@@ -92,9 +90,10 @@ class InstructorGradingController extends Controller
     {
         $this->authorizeInstructor();
 
-        $submission = AssignmentSubmission::where('uuid', $submissionUuid)
-            ->with(['assignment.rubric.criteria.levels', 'enrollment'])
-            ->firstOrFail();
+        $submission = $this->findSubmission($request, $submissionUuid, [
+            'assignment.rubric.criteria.levels',
+            'enrollment',
+        ]);
 
         $validated = $request->validate([
             'rubric_scores' => ['nullable', 'array'],
@@ -121,5 +120,25 @@ class InstructorGradingController extends Controller
         if (! request()->user() || (! request()->user()->can('courses.teach') && ! request()->user()->can('courses.manage-all'))) {
             abort(403, 'Unauthorized. Instructor access required.');
         }
+    }
+
+    /**
+     * Load a submission only when the instructor teaches its course.
+     *
+     * @param  array<int, string>  $relations
+     */
+    protected function findSubmission(Request $request, string $submissionUuid, array $relations = []): AssignmentSubmission
+    {
+        $query = AssignmentSubmission::where('uuid', $submissionUuid);
+
+        if (! $request->user()->can('courses.manage-all')) {
+            $courseIds = $request->user()->coursesTeaching()->pluck('courses.id');
+
+            $query->whereHas('assignment.module', function ($query) use ($courseIds) {
+                $query->whereIn('course_id', $courseIds);
+            });
+        }
+
+        return $query->with($relations)->firstOrFail();
     }
 }

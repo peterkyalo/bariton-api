@@ -53,6 +53,7 @@ test('a student completes a course, passes the exam, and downloads a certificate
         'bundle_discount_type' => 'percent',
         'bundle_discount_value' => 10,
     ]);
+    $course->instructors()->attach($instructor->id, ['is_primary' => true]);
 
     $module = Module::create([
         'course_id' => $course->id,
@@ -479,8 +480,8 @@ test('a student who fails three times can buy a retake package to unlock more at
         'gateway' => 'mpesa',
         'amount_kes' => $order->total_kes,
         'currency' => 'KES',
-        'status' => 'successful',
-        'gateway_reference' => 'QA12345678',
+        'status' => 'pending',
+        'reference' => 'QA12345678',
     ]);
 
     app(OrderFulfillmentService::class)->fulfill($order, $payment);
@@ -496,4 +497,54 @@ test('a student who fails three times can buy a retake package to unlock more at
         ->assertJsonPath('status', 'success')
         ->assertJsonPath('data.attempt.attempt_number', 4)
         ->assertJsonPath('data.attempt.status', 'in_progress');
+});
+
+test('instructors cannot view or grade exam attempts for courses they do not teach', function () {
+    $instructor = User::factory()->create();
+    $instructor->assignRole('instructor');
+
+    $student = User::factory()->create();
+    $student->assignRole('student');
+
+    $course = Course::create([
+        'title' => 'Unassigned Exam Course',
+        'slug' => 'unassigned-exam-course-'.Str::lower(Str::random(8)),
+        'status' => 'published',
+    ]);
+
+    $exam = Exam::create([
+        'course_id' => $course->id,
+        'title' => 'Unassigned Final Exam',
+        'duration_minutes' => 45,
+        'is_active' => true,
+    ]);
+
+    $enrollment = Enrollment::create([
+        'user_id' => $student->id,
+        'course_id' => $course->id,
+        'status' => 'active',
+        'exam_pass_mark_percent' => 70,
+    ]);
+
+    $attempt = ExamAttempt::create([
+        'exam_id' => $exam->id,
+        'user_id' => $student->id,
+        'enrollment_id' => $enrollment->id,
+        'attempt_number' => 1,
+        'status' => 'grading',
+        'started_at' => now()->subHour(),
+        'expires_at' => now()->addHour(),
+        'submitted_at' => now(),
+    ]);
+
+    $this->actingAs($instructor)
+        ->getJson("/api/v1/instructor/exam-grading/{$attempt->uuid}")
+        ->assertNotFound();
+
+    $this->actingAs($instructor)
+        ->postJson("/api/v1/instructor/exam-grading/{$attempt->uuid}/grade", [
+            'evaluations' => [],
+            'overall_feedback' => 'This attempt belongs to another course.',
+        ])
+        ->assertNotFound();
 });

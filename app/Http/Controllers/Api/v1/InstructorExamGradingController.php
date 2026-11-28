@@ -27,8 +27,8 @@ class InstructorExamGradingController extends Controller
             ->with(['exam.course', 'user', 'enrollment'])
             ->orderBy('submitted_at');
 
-        // If instructor, filter by courses assigned
-        if ($user->hasRole('instructor') && ! $user->hasRole('admin')) {
+        // Instructors only see attempts for courses they teach.
+        if (! $user->can('courses.manage-all')) {
             $courseIds = $user->taughtCourses()->pluck('courses.id');
             $query->whereHas('exam', function ($q) use ($courseIds) {
                 $q->whereIn('course_id', $courseIds);
@@ -59,15 +59,13 @@ class InstructorExamGradingController extends Controller
      */
     public function show(string $attemptUuid, Request $request): JsonResponse
     {
-        $attempt = ExamAttempt::where('uuid', $attemptUuid)
-            ->with([
-                'exam.course',
-                'user',
-                'enrollment',
-                'answers.question.rubric.criteria.levels',
-                'answers.rubricScores',
-            ])
-            ->firstOrFail();
+        $attempt = $this->findAttempt($request, $attemptUuid, [
+            'exam.course',
+            'user',
+            'enrollment',
+            'answers.question.rubric.criteria.levels',
+            'answers.rubricScores',
+        ]);
 
         $questionsData = $attempt->exam->questions->map(function ($q) use ($attempt) {
             $answer = $attempt->answers->firstWhere('exam_question_id', $q->id);
@@ -163,7 +161,7 @@ class InstructorExamGradingController extends Controller
     {
         $user = $request->user();
 
-        $attempt = ExamAttempt::where('uuid', $attemptUuid)->firstOrFail();
+        $attempt = $this->findAttempt($request, $attemptUuid, ['exam.course']);
 
         $request->validate([
             'evaluations' => ['required', 'array'],
@@ -196,5 +194,25 @@ class InstructorExamGradingController extends Controller
                 ],
             ],
         ]);
+    }
+
+    /**
+     * Load an attempt only when the instructor teaches its course.
+     *
+     * @param  array<int, string>  $relations
+     */
+    protected function findAttempt(Request $request, string $attemptUuid, array $relations = []): ExamAttempt
+    {
+        $query = ExamAttempt::where('uuid', $attemptUuid);
+
+        if (! $request->user()->can('courses.manage-all')) {
+            $courseIds = $request->user()->taughtCourses()->pluck('courses.id');
+
+            $query->whereHas('exam', function ($query) use ($courseIds) {
+                $query->whereIn('course_id', $courseIds);
+            });
+        }
+
+        return $query->with($relations)->firstOrFail();
     }
 }

@@ -419,8 +419,23 @@ class PaymentController extends Controller
             if ($payment && ! $payment->isSuccessful()) {
                 $confirmResult = $this->paypalGateway->confirm($payment, $data);
                 if ($confirmResult->success) {
+                    $reference = $captureId ?: $payment->reference;
+
+                    // A conflicting capture id must not overwrite an existing,
+                    // unique transaction reference on a different payment.
+                    if ($reference && Payment::where('reference', $reference)
+                        ->whereKeyNot($payment->id)
+                        ->exists()
+                    ) {
+                        Log::warning('PayPal capture id conflicts with another payment reference.', [
+                            'payment_id' => $payment->id,
+                            'capture_id' => $captureId,
+                        ]);
+                        $reference = $payment->reference;
+                    }
+
                     $payment->update([
-                        'reference' => $captureId ?: $payment->reference,
+                        'reference' => $reference,
                         'payload' => $data,
                     ]);
 

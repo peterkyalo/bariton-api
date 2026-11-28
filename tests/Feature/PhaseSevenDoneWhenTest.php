@@ -65,8 +65,8 @@ test('student buys a tutoring package and receives session credits upon payment 
         'gateway' => 'mpesa',
         'amount_kes' => 2250000,
         'currency' => 'KES',
-        'status' => 'successful',
-        'transaction_reference' => 'PAY_TUTOR_'.Str::random(6),
+        'status' => 'pending',
+        'reference' => 'PAY_TUTOR_'.Str::random(6),
     ]);
 
     $fulfillment = app(OrderFulfillmentService::class);

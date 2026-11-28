@@ -26,6 +26,15 @@ class OrderFulfillmentService
     public function fulfill(Order $order, Payment $payment): void
     {
         DB::transaction(function () use ($order, $payment) {
+            // Re-check inside the transaction so duplicate webhooks and retries
+            // cannot grant the same purchase twice.
+            $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $lockedPayment = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedOrder->isPaid() || $lockedPayment->isSuccessful()) {
+                return;
+            }
+
             // 1. Mark order and payment as paid
             $order->update([
                 'status' => 'paid',

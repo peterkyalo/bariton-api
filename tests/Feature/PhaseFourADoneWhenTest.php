@@ -11,6 +11,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -295,4 +296,63 @@ test('student resubmits failed assignment when score falls below enrollment pass
     $resubmitRes->assertCreated();
     expect($resubmitRes->json('submission.attempt_number'))->toBe(2);
     expect($resubmitRes->json('submission.status'))->toBe('submitted');
+});
+
+test('instructors cannot grade submissions for courses they do not teach', function () {
+    $data = setupCourseAndEnrollment();
+    $instructor = $data['instructor'];
+
+    $foreignCourse = Course::create([
+        'title' => 'Foreign Course',
+        'slug' => 'foreign-course-'.Str::lower(Str::random(8)),
+        'status' => 'published',
+    ]);
+
+    $foreignModule = $foreignCourse->modules()->create([
+        'title' => 'Foreign Module',
+        'slug' => 'foreign-module-'.Str::lower(Str::random(8)),
+        'level' => 'advanced',
+        'order' => 1,
+        'price_kes' => 100000,
+    ]);
+
+    $foreignEnrollment = Enrollment::create([
+        'user_id' => $data['student']->id,
+        'course_id' => $foreignCourse->id,
+        'path_type' => 'standard',
+        'status' => 'active',
+    ]);
+
+    $foreignAssignment = Assignment::create([
+        'module_id' => $foreignModule->id,
+        'title' => 'Foreign Assignment',
+        'instructions' => 'Submit a short performance video.',
+        'submission_type' => 'video',
+        'accepted_formats' => ['mp4'],
+        'max_file_size_mb' => 100,
+        'is_published' => true,
+    ]);
+
+    $submission = AssignmentSubmission::create([
+        'assignment_id' => $foreignAssignment->id,
+        'enrollment_id' => $foreignEnrollment->id,
+        'user_id' => $data['student']->id,
+        'attempt_number' => 1,
+        'file_path' => 'submissions/foreign/video.mp4',
+        'original_filename' => 'video.mp4',
+        'file_size_bytes' => 1024,
+        'media_type' => 'video',
+        'status' => 'submitted',
+    ]);
+
+    $this->actingAs($instructor)
+        ->getJson("/api/v1/instructor/grading/{$submission->uuid}")
+        ->assertNotFound();
+
+    $this->actingAs($instructor)
+        ->postJson("/api/v1/instructor/grading/{$submission->uuid}/grade", [
+            'rubric_scores' => [],
+            'feedback' => 'This submission belongs to another course.',
+        ])
+        ->assertNotFound();
 });

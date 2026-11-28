@@ -423,3 +423,70 @@ test('unpaid orders expire after the duration set in settings', function () {
     $order->refresh();
     expect($order->status)->toBe('expired');
 });
+
+test('finance cannot record a partial cash amount as a paid order', function () {
+    $student = User::factory()->create();
+    $student->assignRole('student');
+
+    $finance = User::factory()->create([
+        'two_factor_secret' => 'TESTSECRETKEY123',
+        'two_factor_confirmed_at' => now(),
+    ]);
+    $finance->assignRole('finance_staff');
+
+    $order = Order::create([
+        'user_id' => $student->id,
+        'status' => 'pending',
+        'payment_method' => 'cash',
+        'total_kes' => 720000,
+        'currency' => 'KES',
+        'expires_at' => now()->addMinutes(30),
+    ]);
+
+    $this->actingAs($finance)->postJson('/api/v1/finance/cash-payment', [
+        'order_id' => $order->id,
+        'amount_kes' => 1,
+        'payer_name' => 'Cash Desk',
+    ])->assertStatus(422);
+
+    expect($order->fresh()->status)->toBe('pending');
+    expect(Payment::where('order_id', $order->id)->count())->toBe(0);
+    expect(Receipt::where('order_id', $order->id)->count())->toBe(0);
+});
+
+test('fulfilling the same payment twice does not duplicate access or receipts', function () {
+    $student = User::factory()->create();
+    $student->assignRole('student');
+
+    $course = createTestCourseWithModules();
+
+    $order = Order::create([
+        'user_id' => $student->id,
+        'status' => 'pending',
+        'total_kes' => 720000,
+        'currency' => 'KES',
+        'expires_at' => now()->addMinutes(30),
+    ]);
+
+    $order->items()->create([
+        'item_type' => 'course_bundle',
+        'item_id' => $course->id,
+        'title' => $course->title,
+        'price_kes' => 720000,
+    ]);
+
+    $payment = Payment::create([
+        'order_id' => $order->id,
+        'user_id' => $student->id,
+        'gateway' => 'cash',
+        'amount_kes' => 720000,
+        'status' => 'pending',
+    ]);
+
+    $service = app(OrderFulfillmentService::class);
+    $service->fulfill($order, $payment);
+    $service->fulfill($order->fresh(), $payment->fresh());
+
+    expect(Receipt::where('order_id', $order->id)->count())->toBe(1);
+    expect(Enrollment::where('user_id', $student->id)->where('course_id', $course->id)->count())->toBe(1);
+});

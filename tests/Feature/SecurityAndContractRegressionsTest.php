@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\ChunkedUpload;
+use App\Models\DataExportRequest;
 use App\Models\ExamAttemptAnswer;
+use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Rubric;
 use App\Models\User;
@@ -14,6 +17,7 @@ use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use PragmaRX\Google2FA\Google2FA;
@@ -147,4 +151,144 @@ test('confirmed two-factor users can regenerate recovery codes', function () {
 
     $response->assertOk()->assertJsonCount(8, 'recovery_codes');
     expect($response->json('recovery_codes'))->not->toContain('old-code');
+});
+
+test('stripe confirmation cannot grant access from an unverified client claim', function () {
+    config()->set('services.stripe.secret', 'sk_live_confirmation_test');
+
+    Http::fake([
+        'api.stripe.com/v1/payment_intents/*' => Http::response([
+            'id' => 'pi_unpaid',
+            'object' => 'payment_intent',
+            'status' => 'pending',
+            'amount' => 720000,
+            'currency' => 'kes',
+        ]),
+    ]);
+
+    $student = User::factory()->create();
+    $student->assignRole('student');
+
+    $order = Order::create([
+        'user_id' => $student->id,
+        'status' => 'pending',
+        'total_kes' => 720000,
+        'currency' => 'KES',
+        'expires_at' => now()->addMinutes(30),
+    ]);
+
+    Payment::create([
+        'order_id' => $order->id,
+        'user_id' => $student->id,
+        'gateway' => 'stripe',
+        'amount_kes' => 720000,
+        'status' => 'pending',
+        'stripe_payment_intent_id' => 'pi_unpaid',
+    ]);
+
+    $this->actingAs($student)
+        ->postJson("/api/v1/orders/{$order->uuid}/pay/stripe/confirm")
+        ->assertStatus(422);
+
+    expect($order->fresh()->status)->toBe('pending');
+    expect(Payment::where('order_id', $order->id)->firstOrFail()->status)->toBe('pending');
+});
+
+test('only the owning student can resume or complete a chunked upload', function () {
+    $owner = User::factory()->create();
+    $owner->assignRole('student');
+    $other = User::factory()->create();
+    $other->assignRole('instructor');
+
+    $upload = ChunkedUpload::create([
+        'user_id' => $owner->id,
+        'original_filename' => 'performance.mp4',
+        'mime_type' => 'video/mp4',
+        'file_size_bytes' => 2048,
+        'chunk_size_bytes' => 1024,
+        'total_chunks' => 2,
+    ]);
+
+    $this->actingAs($owner)
+        ->getJson("/api/v1/uploads/chunked/{$upload->uuid}/status")
+        ->assertOk();
+
+    $this->actingAs($other)
+        ->getJson("/api/v1/uploads/chunked/{$upload->uuid}/status")
+        ->assertNotFound();
+
+    $this->actingAs($other)
+        ->postJson("/api/v1/uploads/chunked/{$upload->uuid}/complete")
+        ->assertNotFound();
+
+    $upload->update(['expires_at' => now()->subMinute()]);
+
+    $this->actingAs($owner)
+        ->getJson("/api/v1/uploads/chunked/{$upload->uuid}/status")
+        ->assertStatus(410);
+});
+
+test('expired personal data exports are no longer downloadable', function () {
+    Storage::fake('local');
+    Storage::disk('local')->put('exports/expired.json', '{"name":"Test"}');
+
+    $user = User::factory()->create();
+    $export = DataExportRequest::create([
+        'user_id' => $user->id,
+        'status' => 'completed',
+        'file_path' => 'exports/expired.json',
+        'expires_at' => now()->subDay(),
+    ]);
+
+    $this->actingAs($user)
+        ->getJson("/api/v1/me/data-exports/{$export->id}/download")
+        ->assertNotFound();
+
+    expect(Storage::disk('local')->exists('exports/expired.json'))->toBeFalse();
+    expect($export->fresh()->status)->toBe('expired');
+});
+
+test('paypal webhooks match the signed order instead of an unrelated capture reference', function () {
+    $student = User::factory()->create();
+    $student->assignRole('student');
+
+    $order = Order::create([
+        'user_id' => $student->id,
+        'status' => 'pending',
+        'total_kes' => 720000,
+        'currency' => 'KES',
+        'expires_at' => now()->addMinutes(30),
+    ]);
+
+    $matching = Payment::create([
+        'order_id' => $order->id,
+        'user_id' => $student->id,
+        'gateway' => 'paypal',
+        'amount_kes' => 720000,
+        'status' => 'pending',
+        'paypal_order_id' => 'ORDER-MATCH',
+        'reference' => 'CAP-MATCH',
+    ]);
+
+    $unrelated = Payment::create([
+        'order_id' => $order->id,
+        'user_id' => $student->id,
+        'gateway' => 'paypal',
+        'amount_kes' => 720000,
+        'status' => 'pending',
+        'paypal_order_id' => 'ORDER-OTHER',
+        'reference' => 'CAP-OTHER',
+    ]);
+
+    $this->postJson('/api/v1/webhooks/paypal', [
+        'event_type' => 'PAYMENT.CAPTURE.COMPLETED',
+        'resource' => [
+            'id' => 'CAP-OTHER',
+            'status' => 'COMPLETED',
+            'supplementary_data' => ['related_ids' => ['order_id' => 'ORDER-MATCH']],
+        ],
+    ])->assertOk();
+
+    expect($matching->fresh()->status)->toBe('successful');
+    expect($unrelated->fresh()->status)->toBe('pending');
 });

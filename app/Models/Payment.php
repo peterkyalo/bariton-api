@@ -28,6 +28,9 @@ class Payment extends Model
         'payer_phone',
         'payer_name',
         'recorded_by',
+        'stripe_payment_intent_id',
+        'paypal_order_id',
+        'idempotency_key',
         'payload',
         'paid_at',
     ];
