@@ -58,6 +58,17 @@ class OrderFulfillmentService
     }
 
     /**
+     * Record the granted enrollment on the order item so checkout can deep-link into it.
+     */
+    protected function attachEnrollmentToOrderItem($item, Enrollment $enrollment): void
+    {
+        $meta = is_array($item->meta) ? $item->meta : [];
+        $meta['enrollment_uuid'] = $enrollment->uuid;
+
+        $item->update(['meta' => $meta]);
+    }
+
+    /**
      * Grant enrollment and module access based on item type.
      */
     protected function grantAccessForItem(Order $order, $item, ?Payment $payment = null): void
@@ -81,6 +92,8 @@ class OrderFulfillmentService
                     'progress_percent' => 0.00,
                 ]
             );
+
+            $this->attachEnrollmentToOrderItem($item, $enrollment);
 
             // Unlock all modules in this course bundle
             foreach ($course->modules as $mod) {
@@ -112,6 +125,8 @@ class OrderFulfillmentService
                     'progress_percent' => 0.00,
                 ]
             );
+
+            $this->attachEnrollmentToOrderItem($item, $enrollment);
 
             EnrollmentModule::firstOrCreate(
                 [
@@ -146,6 +161,8 @@ class OrderFulfillmentService
                     'status' => 'active',
                 ]);
             }
+
+            $this->attachEnrollmentToOrderItem($item, $enrollment);
 
             // Unlock all modules for this course
             foreach ($course->modules as $mod) {
@@ -190,6 +207,8 @@ class OrderFulfillmentService
                     'status' => 'active',
                 ]);
             }
+
+            $this->attachEnrollmentToOrderItem($item, $enrollment);
 
             activity()
                 ->performedOn($enrollment)
