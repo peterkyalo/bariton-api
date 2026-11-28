@@ -1,7 +1,7 @@
 # Bariton API State & Architecture
 
 **Current Phase Completed**: Phase 8 (Notification templates, multi-role dashboards & CSV export, health check, automated backups, security headers, deployment setup, mobile readiness, and OpenAPI specification).  
-**Platform Status**: All 8 Phases Complete (97 Pest tests passing across 808 assertions; Pint clean).
+**Platform Status**: All 8 Phases Complete (97 Pest tests passing across 815 assertions; Pint clean).
 **Last Updated**: November 2026
 
 ---
@@ -98,7 +98,7 @@
 - Production deployment setup:
   - `.env.production.example` for Hostpinnacle cPanel (`app.bmas.com` and `api.bmas.com`).
   - GitHub Actions CI/CD workflow (`.github/workflows/deploy.yml`).
-  - Security headers middleware (`SecurityHeadersMiddleware`) enforcing HSTS, CSP, and X-Frame-Options; signed lesson/attachment media responses use `frame-ancestors *` so the app shell can render PDFs inline.
+  - Security headers middleware (`SecurityHeadersMiddleware`) enforcing HSTS, CSP, and X-Frame-Options; signed lesson/attachment media responses use `frame-ancestors *` so the app shell can render PDFs inline. Signed lesson URLs ignore an added `download` flag during signature validation while the streaming service returns `Content-Disposition: attachment` for it, so real download links work without invalidating the URL. Lesson progress preserves `last_position_seconds` and `last_watched_at`, and enrollment detail resources keep numeric lesson IDs as object keys so the player can resume the most recent unfinished lesson. The seeded clefs guide is generated as a real, renderable PDF.
   - Nightly database and storage backup command (`php artisan app:backup --verify`).
   - Health check monitoring endpoint (`GET /api/v1/health`).
   - OpenAPI 3.1 specification at `docs/openapi.yaml`.
@@ -120,7 +120,7 @@
 ## 4. Test Suite Summary
 - **Test Runner**: Pest 3.x / PHPUnit 11.x
 - **Feature Suites**: Area-grouped Pest test files (including comprehensive [EndToEndPlatformVerificationTest.php](file:///e:/2026/music-academy/bariton-api/tests/Feature/EndToEndPlatformVerificationTest.php))
-- **Total Tests**: 94 passed (0 failed)
-- **Total Assertions**: 785 assertions passed
+- **Total Tests**: 97 passed (0 failed)
+- **Total Assertions**: 815 assertions passed
 - **Pint Formatting**: 100% clean PSR-12 / Laravel standards
 - **Latest contract hardening**: server-verified Stripe confirmation, PayPal reference matching, owner-only/expiring chunked uploads, exact cash amounts with order expiry, export expiry enforcement, idempotent order fulfillment, and course-scoped instructor grading.

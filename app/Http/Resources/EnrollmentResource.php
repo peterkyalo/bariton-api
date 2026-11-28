@@ -2,14 +2,17 @@
 
 namespace App\Http\Resources;
 
+use App\Services\MediaStreamService;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Attributes\PreserveKeys;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+#[PreserveKeys]
 class EnrollmentResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $mediaService = app(\App\Services\MediaStreamService::class);
+        $mediaService = app(MediaStreamService::class);
         $unlockedModuleIds = $this->enrollmentModules->pluck('module_id')->toArray();
 
         $progressMap = [];

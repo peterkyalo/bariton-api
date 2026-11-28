@@ -370,7 +370,6 @@ test('progress saves when YouTube is 90% watched, Audio is 90% played, and PDF i
         ->getJson("/api/v1/student/enrollments/{$enrollment->uuid}");
 
     $resumeDetail->assertOk();
-    fwrite(STDERR, 'lessonId='.$lessonYt->id.' map='.json_encode($resumeDetail->json('enrollment.progress_map')).PHP_EOL);
     $resumeProgress = $resumeDetail->json('enrollment.progress_map')[$lessonYt->id];
 
     expect($resumeProgress['status'])->toBe('in_progress')
