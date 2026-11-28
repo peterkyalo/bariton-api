@@ -447,3 +447,40 @@ test('signed media streaming endpoint serves audio with HTTP 206 range requests'
         ->assertHeader('Content-Length', '200')
         ->assertHeader('Accept-Ranges', 'bytes');
 });
+
+test('signed media streaming endpoint serves a lesson pdf inline for the reader', function () {
+    $privateDisk = config('filesystems.private_disk', 'local');
+    Storage::fake($privateDisk);
+
+    $pdfContent = "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF";
+    $filePath = 'lessons/test_stream_score.pdf';
+
+    Storage::disk($privateDisk)->put($filePath, $pdfContent);
+
+    $lesson = Lesson::create([
+        'module_id' => Module::create([
+            'course_id' => Course::create(['title' => 'PDF Stream Course', 'slug' => 'pdf-stream-course'])->id,
+            'title' => 'PDF Stream Module',
+            'level' => 'intermediate',
+            'price_kes' => 100000,
+        ])->id,
+        'title' => 'Test PDF Stream Lesson',
+        'type' => 'pdf',
+        'file_path' => $filePath,
+        'file_disk' => $privateDisk,
+        'file_name' => 'test_stream_score.pdf',
+        'mime_type' => 'application/pdf',
+        'file_size_bytes' => strlen($pdfContent),
+    ]);
+
+    $signedUrl = app(MediaStreamService::class)->generateSignedStreamUrl($lesson, 60);
+    $parsed = parse_url($signedUrl);
+
+    $response = $this->get($parsed['path'].'?'.$parsed['query']);
+
+    $response->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Content-Disposition', 'inline; filename="test_stream_score.pdf"');
+
+    expect($response->streamedContent())->toStartWith('%PDF');
+});
