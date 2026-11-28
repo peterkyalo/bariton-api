@@ -78,4 +78,9 @@ class ChunkedUpload extends Model
     {
         return count($this->chunks_completed ?? []) >= $this->total_chunks;
     }
+
+    public function isExpired(): bool
+    {
+        return $this->expires_at?->isPast() ?? false;
+    }
 }

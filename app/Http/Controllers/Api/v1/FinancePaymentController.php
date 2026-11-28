@@ -68,7 +68,21 @@ class FinancePaymentController extends Controller
             return response()->json(['message' => 'This order has already been marked as paid.'], 400);
         }
 
+        if ($order->isExpired()) {
+            $order->update(['status' => 'expired']);
+
+            return response()->json(['message' => 'This order has expired. Please create a new order.'], 400);
+        }
+
         $amountKes = (int) $request->input('amount_kes');
+
+        if ($amountKes !== (int) $order->total_kes) {
+            return response()->json([
+                'message' => 'The cash amount must match the order total.',
+                'errors' => ['amount_kes' => ['Cash payments must cover the full order total.']],
+            ], 422);
+        }
+
         $payerName = $request->input('payer_name');
         $reference = $request->input('reference') ?: 'CSH-'.now()->format('Ymd').'-'.strtoupper(Str::random(6));
 

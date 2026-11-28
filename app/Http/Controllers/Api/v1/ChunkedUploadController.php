@@ -39,11 +39,7 @@ class ChunkedUploadController extends Controller
      */
     public function uploadChunk(Request $request, string $uuid): JsonResponse
     {
-        $upload = ChunkedUpload::where('uuid', $uuid)->firstOrFail();
-
-        if ($upload->user_id !== $request->user()->id && ! $request->user()->can('courses.teach')) {
-            abort(403);
-        }
+        $upload = $this->authorizeUpload($request, $uuid);
 
         $validated = $request->validate([
             'chunk_index' => ['required', 'integer', 'min:0'],
@@ -64,11 +60,7 @@ class ChunkedUploadController extends Controller
      */
     public function status(Request $request, string $uuid): JsonResponse
     {
-        $upload = ChunkedUpload::where('uuid', $uuid)->firstOrFail();
-
-        if ($upload->user_id !== $request->user()->id && ! $request->user()->can('courses.teach')) {
-            abort(403);
-        }
+        $upload = $this->authorizeUpload($request, $uuid);
 
         return response()->json([
             'upload' => $this->uploadService->getStatus($upload),
@@ -80,11 +72,7 @@ class ChunkedUploadController extends Controller
      */
     public function complete(Request $request, string $uuid): JsonResponse
     {
-        $upload = ChunkedUpload::where('uuid', $uuid)->firstOrFail();
-
-        if ($upload->user_id !== $request->user()->id && ! $request->user()->can('courses.teach')) {
-            abort(403);
-        }
+        $upload = $this->authorizeUpload($request, $uuid);
 
         $finalPath = $this->uploadService->assemble($upload);
 
@@ -95,5 +83,21 @@ class ChunkedUploadController extends Controller
             'file_size_bytes' => $upload->file_size_bytes,
             'original_filename' => $upload->original_filename,
         ]);
+    }
+
+    /**
+     * Only the submitting student may resume or finalize an upload session.
+     */
+    private function authorizeUpload(Request $request, string $uuid): ChunkedUpload
+    {
+        $upload = ChunkedUpload::where('uuid', $uuid)
+            ->where('user_id', $request->user()->id)
+            ->firstOrFail();
+
+        if ($upload->isExpired()) {
+            abort(410, 'This upload session has expired. Please start a new upload.');
+        }
+
+        return $upload;
     }
 }

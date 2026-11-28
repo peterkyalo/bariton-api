@@ -264,6 +264,13 @@ class ProfileController extends Controller
     {
         $export = $request->user()->dataExportRequests()->findOrFail($id);
 
+        if ($export->expires_at?->isPast()) {
+            Storage::disk('local')->delete($export->file_path);
+            $export->update(['status' => 'expired']);
+
+            return response()->json(['message' => 'Export file no longer exists or has expired.'], Response::HTTP_NOT_FOUND);
+        }
+
         if (! Storage::disk('local')->exists($export->file_path)) {
             return response()->json(['message' => 'Export file no longer exists or has expired.'], Response::HTTP_NOT_FOUND);
         }

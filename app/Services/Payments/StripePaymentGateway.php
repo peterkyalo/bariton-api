@@ -105,6 +105,11 @@ class StripePaymentGateway implements PaymentGatewayInterface
         return PaymentResult::failed('Payment has not succeeded on Stripe.', ['payload' => $payload]);
     }
 
+    public function isSimulated(): bool
+    {
+        return empty($this->apiKey) || $this->apiKey === 'sk_test_mock';
+    }
+
     /**
      * Query PaymentIntent status from Stripe API.
      */

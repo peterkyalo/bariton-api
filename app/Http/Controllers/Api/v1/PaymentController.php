@@ -134,6 +134,19 @@ class PaymentController extends Controller
             abort(403);
         }
 
+        if ($order->isPaid()) {
+            return response()->json([
+                'message' => 'Payment already completed.',
+                'order_status' => 'paid',
+            ]);
+        }
+
+        if ($order->isExpired()) {
+            $order->update(['status' => 'expired']);
+
+            return response()->json(['message' => 'This order has expired. Please initiate a new order.'], 400);
+        }
+
         $payment = Payment::where('order_id', $order->id)
             ->where('gateway', 'stripe')
             ->latest()
@@ -146,7 +159,36 @@ class PaymentController extends Controller
             ]);
         }
 
-        $piId = $payment->stripe_payment_intent_id ?: 'pi_test_'.Str::random(24);
+        $piId = $payment->stripe_payment_intent_id;
+
+        if (empty($piId)) {
+            return response()->json(['message' => 'No card payment is awaiting confirmation.'], 422);
+        }
+
+        if (! $this->stripeGateway->isSimulated()) {
+            // Never grant access on client word alone: ask Stripe and verify the
+            // intent belongs to this exact order before fulfilling it.
+            $statusResult = $this->stripeGateway->status($payment);
+
+            if (! $statusResult->success || $statusResult->status !== 'successful') {
+                return response()->json(['message' => 'Card payment has not been completed with Stripe.'], 422);
+            }
+
+            $intent = $statusResult->data;
+            $matchesIntent = ($intent['id'] ?? null) === $piId
+                && (int) ($intent['amount'] ?? -1) === (int) $order->total_kes
+                && strtolower((string) ($intent['currency'] ?? '')) === 'kes';
+
+            if (! $matchesIntent) {
+                Log::warning('Stripe confirmation rejected: intent does not match the order total.', [
+                    'payment_id' => $payment->id,
+                    'order_id' => $order->id,
+                ]);
+
+                return response()->json(['message' => 'Card payment does not match this order.'], 422);
+            }
+        }
+
         $confirmResult = $this->stripeGateway->confirm($payment, [
             'status' => 'succeeded',
             'id' => $piId,
@@ -296,8 +338,11 @@ class PaymentController extends Controller
             $intent = $data['data']['object'];
             $intentId = $intent['id'];
 
-            $payment = Payment::where('stripe_payment_intent_id', $intentId)
-                ->orWhere('reference', $intentId)
+            $payment = Payment::where('gateway', 'stripe')
+                ->where(function ($query) use ($intentId) {
+                    $query->where('stripe_payment_intent_id', $intentId)
+                        ->orWhere('reference', $intentId);
+                })
                 ->first();
 
             if ($payment) {
@@ -353,14 +398,23 @@ class PaymentController extends Controller
             $orderId = $resource['supplementary_data']['related_ids']['order_id'] ?? null;
             $captureId = $resource['id'] ?? null;
 
-            $payment = Payment::where(function ($q) use ($orderId, $captureId) {
-                if ($orderId) {
-                    $q->where('paypal_order_id', $orderId);
-                }
-                if ($captureId) {
-                    $q->orWhere('reference', $captureId);
-                }
-            })->first();
+            if (! $orderId && ! $captureId) {
+                Log::warning('PayPal webhook has no identifiers to match a payment.');
+
+                return response()->json(['received' => true]);
+            }
+
+            $paymentQuery = Payment::where('gateway', 'paypal');
+
+            // Prefer the signed order id; fall back to the capture reference only
+            // when it is absent so a capture id cannot bypass an order mismatch.
+            if ($orderId) {
+                $paymentQuery->where('paypal_order_id', $orderId);
+            } else {
+                $paymentQuery->where('reference', $captureId);
+            }
+
+            $payment = $paymentQuery->first();
 
             if ($payment && ! $payment->isSuccessful()) {
                 $confirmResult = $this->paypalGateway->confirm($payment, $data);
